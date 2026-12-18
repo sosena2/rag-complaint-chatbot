@@ -53,7 +53,7 @@ rag-complaint-chatbot/
 
 ## Architecture
 
-`src/rag_pipeline.py` contains a single `RAGPipeline` class that owns all retrieval and generation logic — the embedding model, the ChromaDB connection, and the Hugging Face inference client. Both `app.py` and `notebooks/task3_rag_pipeline.ipynb` import and use this same class, so there is exactly one implementation of the RAG logic to maintain and debug, rather than duplicated copies drifting out of sync.
+`src/rag_pipeline.py` contains a single `RAGPipeline` class that owns all retrieval and generation logic — the embedding model, the ChromaDB connection, and the Gemini inference client. Both `app.py` and `notebooks/task3_rag_pipeline.ipynb` import and use this same class, so there is exactly one implementation of the RAG logic to maintain and debug, rather than duplicated copies drifting out of sync.
 
 ```python
 from src.rag_pipeline import RAGPipeline
@@ -104,7 +104,7 @@ print(result["sources"])
 - Rebuilt the vector store from the pre-built `complaint_embeddings.parquet` (covering the full filtered dataset, not just the 12k sample), indexing in batches via `PersistentClient`
 - Implemented `RAGPipeline.retrieve()`: embeds the incoming question with the same `all-MiniLM-L6-v2` model and performs similarity search (`k=5` default) against the vector store, with optional metadata filtering by product category
 - Designed a prompt template instructing the model to act as a financial analyst, answer only from the retrieved context, and explicitly say when the context is insufficient
-- Implemented generation via the Hugging Face `InferenceClient`, using `chat_completion()` against **`openai/gpt-oss-120b`**
+- Implemented generation via the Google Gen AI SDK, using Gemini streaming and **`gemini-3.5-flash-lite`**
 - Ran a qualitative evaluation across 5 representative questions, scoring each on a 1–5 scale with written analysis — see `data/processed/task3_evaluation_raw.csv`
 
 ### Evaluation table (summary)
@@ -144,7 +144,7 @@ Then open the printed local URL (typically `http://127.0.0.1:7860`) in your brow
 
 ### Prerequisites
 - Python 3.10+
-- A Hugging Face account + access token with **"Make calls to Inference Providers"** permission enabled (see [Lessons Learned](#lessons-learned--known-issues) for a note on model availability)
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
 
 ### 1. Clone the repository
 ```bash
@@ -159,10 +159,10 @@ python -m venv venv
 pip install --default-timeout=200 -r requirements.txt
 ```
 
-### 3. Set up your Hugging Face token
+### 3. Set up your Gemini API key
 Create a `.env` file in the project root:
 ```
-HF_TOKEN=hf_your_token_here
+GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 ### 4. Add the data
@@ -191,13 +191,7 @@ python -m app
 ## Lessons Learned / Known Issues
 
 - **Large CSV reads can exceed available memory** when loaded in a single `pd.read_csv()` call. Reading in chunks and filtering to the target product categories as you go keeps peak memory bounded to one chunk at a time.
-- **Hugging Face serverless Inference Provider availability shifts over time.** Several well-known models (`mistralai/Mistral-7B-Instruct-v0.2`, `Qwen/Qwen2.5-7B-Instruct`, `google/gemma-2-2b-it`) returned `model_not_supported` errors despite valid tokens and correctly enabled account permissions, because none of the enabled providers currently served them. The fix: check live provider support before committing to a model —
-  ```python
-  from huggingface_hub import model_info
-  info = model_info("model/name", expand="inferenceProviderMapping")
-  print(info.inference_provider_mapping)
-  ```
-  `openai/gpt-oss-120b` was chosen as the generator model specifically because it showed `status='live'` across the most providers simultaneously (Groq, Novita, Cerebras, Together AI, Fireworks, Featherless AI, Scaleway), making it the most resilient choice if any single provider becomes unavailable.
+- **Gemini model availability and API quotas can change.** The app uses `gemini-3.5-flash-lite`; set `GENERATOR_MODEL` in `src/rag_pipeline.py` to another model supported by your Gemini API account if needed.
 - **ChromaDB persistent stores can become corrupted** (`InternalError: Failed to apply logs to the metadata segment`) if multiple kernels/processes hold a connection to the same store path simultaneously, or if the directory is only partially deleted before a rebuild. Shut down all other notebook kernels before wiping and rebuilding `vector_store/`.
 
 ---
@@ -211,7 +205,7 @@ python -m app
 | Text chunking | LangChain `RecursiveCharacterTextSplitter` |
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` |
 | Vector store | ChromaDB |
-| Generator model | `openai/gpt-oss-120b` via Hugging Face Inference Providers |
+| Generator model | `gemini-3.5-flash-lite` via Google Gen AI API |
 | UI | Gradio (with streaming responses) |
 
 ---

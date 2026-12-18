@@ -1,8 +1,7 @@
-﻿data/raw/*.csv
+data/raw/*.csv
 data/raw/*.parquet
 data/processed/*.png
 data/processed/*.csv
-vector_store/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

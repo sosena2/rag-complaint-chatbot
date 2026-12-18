@@ -10,5 +10,6 @@ tqdm
 jupyter
 ipykernel
 python-dotenv
-huggingface_hub
 pyarrow
+gradio
+google-genai

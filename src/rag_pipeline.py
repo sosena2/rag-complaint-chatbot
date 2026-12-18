@@ -9,14 +9,14 @@ from dotenv import load_dotenv
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
 import chromadb
 from sentence_transformers import SentenceTransformer
-from huggingface_hub import InferenceClient
+from google import genai
 
 load_dotenv()
 
 EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 COLLECTION_NAME = "complaint_chunks"
 DEFAULT_TOP_K = 5
-GENERATOR_MODEL = "openai/gpt-oss-120b"
+GENERATOR_MODEL = "gemini-3.5-flash-lite"
 
 # Resolves to <project_root>/vector_store no matter where this is run from
 DEFAULT_VECTOR_STORE_PATH = str(Path(__file__).resolve().parent.parent / "vector_store")
@@ -49,10 +49,10 @@ class RAGPipeline:
         self.collection = self.client.get_collection(name=collection_name)
         print(f"Connected. Collection contains {self.collection.count()} chunks.")
 
-        hf_token = os.environ.get("HF_TOKEN")
-        if not hf_token:
-            print("WARNING: HF_TOKEN not found in environment. Generator calls will fail.")
-        self.hf_client = InferenceClient(model=self.generator_model, token=hf_token)
+        gemini_api_key = os.environ.get("GEMINI_API_KEY")
+        if not gemini_api_key:
+            print("WARNING: GEMINI_API_KEY not found in environment. Generator calls will fail.")
+        self.gemini_client = genai.Client(api_key=gemini_api_key) if gemini_api_key else None
 
     def retrieve(self, question, top_k=None, product_filter=None):
         k = top_k or self.top_k
@@ -80,12 +80,14 @@ class RAGPipeline:
 
     def generate(self, prompt, max_new_tokens=300):
         try:
-            response = self.hf_client.chat_completion(
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=max_new_tokens,
-                temperature=0.3,
+            if self.gemini_client is None:
+                raise RuntimeError("GEMINI_API_KEY is not set")
+            response = self.gemini_client.models.generate_content(
+                model=self.generator_model,
+                contents=prompt,
+                config={"max_output_tokens": max_new_tokens, "temperature": 0.3},
             )
-            return response.choices[0].message.content.strip()
+            return (response.text or "").strip()
         except Exception as e:
             return f"[Generator error: {e}]"
 
@@ -109,14 +111,15 @@ class RAGPipeline:
     def generate_stream(self, prompt, max_new_tokens=300):
         """Yields the answer token-by-token instead of returning it all at once."""
         try:
-            stream = self.hf_client.chat_completion(
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=max_new_tokens,
-                temperature=0.3,
-                stream=True,
+            if self.gemini_client is None:
+                raise RuntimeError("GEMINI_API_KEY is not set")
+            stream = self.gemini_client.models.generate_content_stream(
+                model=self.generator_model,
+                contents=prompt,
+                config={"max_output_tokens": max_new_tokens, "temperature": 0.3},
             )
             for chunk in stream:
-                delta = chunk.choices[0].delta.content
+                delta = chunk.text
                 if delta:
                     yield delta
         except Exception as e:
