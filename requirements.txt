@@ -13,3 +13,4 @@ python-dotenv
 pyarrow
 gradio
 google-genai
+spaces
