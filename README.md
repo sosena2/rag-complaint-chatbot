@@ -1,3 +1,13 @@
+---
+title: CrediTrust Complaint Analyzer
+emoji: 🏦
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+app_file: app.py
+pinned: false
+---
+
 # RAG Complaint Chatbot — CrediTrust Financial
 
 An internal AI tool that turns raw, unstructured CFPB customer complaint data into a queryable knowledge base, enabling Product, Support, and Compliance teams at CrediTrust Financial to ask plain-English questions and get evidence-backed answers — without needing a data analyst.
